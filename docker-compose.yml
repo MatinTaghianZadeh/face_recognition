@@ -1,0 +1,19 @@
+version: '3'
+services:
+  face-recognition-api:
+    build: .
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./faces_db:/app/faces_db
+      - ./models:/app/models
+    environment:
+      - FLASK_ENV=production
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
