@@ -1,49 +1,44 @@
-FROM python:3.11-slim
+# Use Python slim base image
+FROM python:3.9-slim
 
-WORKDIR /app
+# Set environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
-    git \
-    cmake \
-    build-essential \
-    libgl1-mesa-glx \
+    python3-dev \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
     libxrender-dev \
-    protobuf-compiler \
-    libprotobuf-dev \
-    python3-dev \
+    libgomp1 \
+    libgoogle-perftools4 \
+    libtcmalloc-minimal4 \
+    wget \
+    curl \
+    git \
     ffmpeg \
+    libopencv-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements file first (for better caching)
+# Set working directory
+WORKDIR /app
+
+# Copy requirements file and install Python dependencies
 COPY requirements.txt .
-
-# Upgrade pip and install wheel + compatible setuptools
-RUN pip install --upgrade pip
-RUN pip install --no-cache-dir wheel setuptools==59.5.0
-
-# Install problematic dependencies individually
-RUN pip install --no-cache-dir filterpy
-
-# Replace CUDA-dependent torch with CPU version
-
-# Install other dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip3 install --no-cache-dir --upgrade pip && \
+    pip3 install --no-cache-dir -r requirements.txt
 
 # Copy application code
-COPY face_recognition_falsk.py .
+COPY . .
 
-# Create faces_db directory
-RUN mkdir -p faces_db
-
-# Copy the face detection model
-COPY face_detection_best_weight.pt .
+# Create necessary directories
+RUN mkdir -p faces_db logs
 
 # Expose port
 EXPOSE 5000
 
-# Command to run the application
-CMD ["python", "face_recognition_falsk.py"]
+# Command to run the app
+CMD ["python3", "main.py"]
