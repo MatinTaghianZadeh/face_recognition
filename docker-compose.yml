@@ -1,14 +1,21 @@
-version: '3'
+version: '3.8'
+
 services:
-  face-recognition-api:
-    build: .
+  face-tracking-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: face_tracking_api
     ports:
       - "5000:5000"
     volumes:
       - ./faces_db:/app/faces_db
+      - ./logs:/app/logs
       - ./models:/app/models
     environment:
       - FLASK_ENV=production
+      - FLASK_DEBUG=0
+      - PYTHONPATH=/app
     restart: unless-stopped
     deploy:
       resources:
@@ -17,3 +24,39 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Optional: Add Redis for caching (uncomment if needed)
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: face_tracking_redis
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+  #   restart: unless-stopped
+
+  # Optional: Add PostgreSQL for persistent storage (uncomment if needed)
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: face_tracking_db
+  #   environment:
+  #     POSTGRES_DB: face_tracking
+  #     POSTGRES_USER: face_user
+  #     POSTGRES_PASSWORD: secure_password
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   ports:
+  #     - "5432:5432"
+  #   restart: unless-stopped
+
+volumes:
+  faces_db_data:
+  logs_data:
+  # redis_data:
+  # postgres_data:

@@ -10,16 +10,19 @@ def new_video(person_name: str,
               frame_skip: int = 5,
               min_face_size: tuple = (100, 100)):
     """
-    Optimized face capture function
+    Optimized face capture function with guided head movements
     
     Args:
         person_name: Name of the person for folder creation
         faces_db: Database folder path
         camera: True for camera capture, False for video file
-        capture_duration: Duration in seconds for camera capture
+        capture_duration: Duration in seconds for camera capture (fixed at 20 seconds)
         frame_skip: Skip frames to avoid too many similar images
         min_face_size: Minimum face size for quality control
     """
+    
+    # Force capture duration to be 20 seconds for the guided sequence
+    capture_duration = 20
     
     person_path = pathlib.Path(faces_db) / person_name
     person_path.mkdir(exist_ok=True, parents=True)
@@ -28,7 +31,7 @@ def new_video(person_name: str,
     face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
     
     if not camera:
-        # Video file processing
+        # Video file processing (unchanged)
         video_name = input("Please enter the name of the video (with extension): ")
         video_path = pathlib.Path("video/")
         
@@ -100,7 +103,7 @@ def new_video(person_name: str,
         print(f"Video processing complete. Saved {saved_frames} frames with faces.")
         
     else:
-        # Camera capture
+        # Camera capture with guided movements
         camera_value = int(input("Please enter 1 for external camera and 0 for webcam: "))
         video = cv2.VideoCapture(camera_value)
         
@@ -113,14 +116,32 @@ def new_video(person_name: str,
         video.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         video.set(cv2.CAP_PROP_FPS, 30)
         
-        print(f"Camera opened. Recording for {capture_duration} seconds...")
-        print("Press 'q' to quit early, 's' to save current frame manually")
+        print(f"Camera opened. Starting guided 20-second face capture sequence...")
+        print("Follow the on-screen instructions for best results!")
+        
+        # Wait for user to be ready
+        input("Press Enter when you're ready to start the 20-second sequence...")
         
         start_time = time.time()
         count = 1
         frame_count = 0
         saved_frames = 0
         last_save_time = 0
+        
+        # Define the instruction sequence
+        def get_instruction_and_color(elapsed_time):
+            if elapsed_time < 4:
+                return "TURN YOUR HEAD RIGHT", (0, 255, 255)  # Yellow
+            elif elapsed_time < 8:
+                return "TURN YOUR HEAD LEFT", (0, 255, 255)   # Yellow
+            elif elapsed_time < 12:
+                return "BRING YOUR CHIN UP", (255, 0, 255)    # Magenta
+            elif elapsed_time < 16:
+                return "BRING YOUR CHIN DOWN", (255, 0, 255)  # Magenta
+            elif elapsed_time < 20:
+                return "LOOK STRAIGHT TO CAMERA", (0, 255, 0) # Green
+            else:
+                return "COMPLETE!", (0, 255, 0)               # Green
         
         while True:
             ret, frame = video.read()
@@ -132,8 +153,9 @@ def new_video(person_name: str,
             current_time = time.time()
             elapsed_time = current_time - start_time
             
-            # Display the frame
+            # Create display frame
             display_frame = frame.copy()
+            frame_height, frame_width = display_frame.shape[:2]
             
             # Detect faces and draw rectangles
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -141,52 +163,102 @@ def new_video(person_name: str,
             
             for (x, y, w, h) in faces:
                 cv2.rectangle(display_frame, (x, y), (x+w, y+h), (255, 0, 0), 2)
-                cv2.putText(display_frame, f"Face: {w}x{h}", (x, y-10), 
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 0), 1)
             
-            # Add info text
-            info_text = f"Time: {elapsed_time:.1f}s | Saved: {saved_frames} | Press 'q' to quit, 's' to save"
-            cv2.putText(display_frame, info_text, (10, 30), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+            # Get current instruction and color
+            instruction, color = get_instruction_and_color(elapsed_time)
             
-            cv2.imshow('Face Capture', display_frame)
+            # Add instruction text (large and centered)
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            font_scale = 1.2
+            thickness = 3
             
-            # Auto-save frames with faces (but not too frequently)
+            # Get text size to center it
+            text_size = cv2.getTextSize(instruction, font, font_scale, thickness)[0]
+            text_x = (frame_width - text_size[0]) // 2
+            text_y = 60
+            
+            # Add background rectangle for better visibility
+            cv2.rectangle(display_frame, 
+                         (text_x - 10, text_y - 35), 
+                         (text_x + text_size[0] + 10, text_y + 10), 
+                         (0, 0, 0), -1)
+            
+            # Add instruction text
+            cv2.putText(display_frame, instruction, (text_x, text_y), 
+                       font, font_scale, color, thickness)
+            
+            # Add timer and progress info
+            remaining_time = max(0, capture_duration - elapsed_time)
+            timer_text = f"Time remaining: {remaining_time:.1f}s"
+            cv2.putText(display_frame, timer_text, (10, frame_height - 60), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            
+            progress_text = f"Frames saved: {saved_frames}"
+            cv2.putText(display_frame, progress_text, (10, frame_height - 30), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            
+            # Add progress bar
+            progress = min(elapsed_time / capture_duration, 1.0)
+            bar_width = frame_width - 40
+            bar_height = 10
+            bar_x = 20
+            bar_y = frame_height - 100
+            
+            # Background bar
+            cv2.rectangle(display_frame, (bar_x, bar_y), 
+                         (bar_x + bar_width, bar_y + bar_height), (50, 50, 50), -1)
+            
+            # Progress bar
+            progress_width = int(bar_width * progress)
+            cv2.rectangle(display_frame, (bar_x, bar_y), 
+                         (bar_x + progress_width, bar_y + bar_height), (0, 255, 0), -1)
+            
+            cv2.imshow('Guided Face Capture', display_frame)
+            
+            # Auto-save frames with faces (more frequently during guided sequence)
             if (len(faces) > 0 and 
-                frame_count % frame_skip == 0 and 
-                current_time - last_save_time > 1.0):  # At least 1 second between saves
+                frame_count % (frame_skip // 2) == 0 and  # Save more frequently
+                current_time - last_save_time > 0.5):  # Every 0.5 seconds
                 
                 # Check face quality
                 for (x, y, w, h) in faces:
                     if w >= min_face_size[0] and h >= min_face_size[1]:
-                        frame_name = person_path / f"cam_frame{count:04d}.jpg"
+                        # Add pose information to filename based on current instruction
+                        pose_prefix = ""
+                        if elapsed_time < 4:
+                            pose_prefix = "right_"
+                        elif elapsed_time < 8:
+                            pose_prefix = "left_"
+                        elif elapsed_time < 12:
+                            pose_prefix = "up_"
+                        elif elapsed_time < 16:
+                            pose_prefix = "down_"
+                        else:
+                            pose_prefix = "straight_"
+                        
+                        frame_name = person_path / f"{pose_prefix}frame{count:04d}.jpg"
                         cv2.imwrite(str(frame_name), frame)
                         saved_frames += 1
                         count += 1
                         last_save_time = current_time
-                        print(f"Auto-saved frame {saved_frames} with face {w}x{h}")
                         break
             
             # Handle key presses
             key = cv2.waitKey(1) & 0xFF
             if key == ord('q'):
+                print("Capture interrupted by user")
                 break
-            elif key == ord('s'):
-                # Manual save
-                frame_name = person_path / f"manual_frame{count:04d}.jpg"
-                cv2.imwrite(str(frame_name), frame)
-                saved_frames += 1
-                count += 1
-                print(f"Manually saved frame {saved_frames}")
             
             # Check time limit
             if elapsed_time >= capture_duration:
+                print("20-second guided sequence complete!")
                 break
         
         video.release()
         cv2.destroyAllWindows()
         
-        print(f"Camera capture complete. Saved {saved_frames} frames in {elapsed_time:.1f} seconds.")
+        print(f"Guided capture complete! Saved {saved_frames} frames from different poses.")
+        print("Files saved with pose prefixes: right_, left_, up_, down_, straight_")
 
 # Additional utility function for batch processing
 def process_existing_images(person_name: str, 
